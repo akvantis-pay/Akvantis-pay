@@ -51,6 +51,8 @@ if (!W || !W.initData) {
   // Повний екран — на телефоні (Telegram 8.0+). Згорнути — свайп униз або кнопка «⌄ Згорнути».
   try { if (W.isVersionAtLeast('8.0') && /ios|android/.test(W.platform)) W.requestFullscreen(); } catch (e) {}
   W.onEvent('themeChanged', function () { paint(); post({ theme: theme() }); });
+  W.onEvent('homeScreenAdded', function () { post({ hsok: true }); });
+  W.onEvent('homeScreenFailed', function (e) { post({ hsfail: (e && e.error) || 'failed' }); });
   W.BackButton.onClick(function () { open('home'); });
   f.onload = function () { msg.hidden = true; f.hidden = false; };
   var start = (W.initDataUnsafe && W.initDataUnsafe.start_param) || 'home';
@@ -61,11 +63,12 @@ if (!W || !W.initData) {
     if (m.cmd === 'nav') open(m.app, m.extra);
     else if (m.cmd === 'close') W.close();
     else if (m.cmd === 'collapse') { try { if (W.isFullscreen) W.exitFullscreen(); else W.close(); } catch (er) { W.close(); } }
-    else if (m.cmd === 'addhome') { try { W.addToHomeScreen(); } catch (er) {} }
+    else if (m.cmd === 'addhome') { try { W.addToHomeScreen(); } catch (er) { post({ hsfail: 'error' }); } }
     else if (m.cmd === 'ready') {
       post({ theme: theme() });
       // «📲 На головний екран»: показуємо, лише якщо ярлика ще немає і телефон це вміє.
-      try { if (W.isVersionAtLeast('8.0')) W.checkHomeScreenStatus(function (s) { if (s === 'missed') post({ hs: true }); }); } catch (er) {}
+      // Кнопку показуємо завжди, поки ярлика немає (на iPhone Telegram інколи відповідає «unknown»).
+      try { if (W.isVersionAtLeast('8.0')) W.checkHomeScreenStatus(function (s) { if (s !== 'added') post({ hs: s || 'unknown' }); }); else post({ hs: 'old' }); } catch (er) { post({ hs: 'old' }); }
     }
     else if (m.cmd === 'qr') { try { W.showScanQrPopup({ text: 'Наведіть на QR-код чека' }, function (t) { post({ qr: t }); return true; }); } catch (er) {} }
   });
