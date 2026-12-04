@@ -27,7 +27,7 @@ var EXEC = 'https://script.google.com/macros/s/AKfycbywOlHOY-P5SFN2tpF6ajM8vW_Du
 var PAGES = ['home', 'form', 'my', 'tpl', 'ok', 'cash', 'kasa', 'move', 'kassy', 'pp', 'marts', 'pd'];
 var W = window.Telegram && Telegram.WebApp;
 var f = document.getElementById('f'), msg = document.getElementById('msg');
-var cur = 'home';
+var cur = 'home', HS_ADDED = false;
 
 function theme() { return W && W.colorScheme === 'dark' ? 'dark' : 'light'; }
 function paint() {
@@ -37,11 +37,28 @@ function paint() {
 }
 function open(app, extra) {
   cur = PAGES.indexOf(app) >= 0 ? app : 'home';
-  f.src = EXEC + '?app=' + cur + '&tg=1&theme=' + theme() + '&tgd=' + encodeURIComponent(W.initData) + (extra ? '&' + extra : '');
+  f.src = EXEC + '?app=' + cur + '&tg=1&theme=' + theme() + '&plat=' + encodeURIComponent(W.platform || '') + (HS_ADDED ? '&hsa=1' : '') +
+    '&tgd=' + encodeURIComponent(W.initData) + (extra ? '&' + extra : '');
   try { if (cur === 'home') W.BackButton.hide(); else W.BackButton.show(); } catch (e) {}
 }
 function post(m) { try { f.contentWindow.postMessage(Object.assign({ akp: 1 }, m), '*'); } catch (e) {} }
 
+/* Сам пропонує додати ярлик: на телефоні, якщо його ще немає. «Пізніше» — запитає знову через 7 днів.
+   Пам'ять — у хмарі Telegram (CloudStorage), тож на кожному телефоні людини працює однаково. */
+var ASKED = false;
+function askHome() {
+  if (ASKED || !/ios|android/.test(W.platform) || !W.CloudStorage || !W.showConfirm) return;
+  ASKED = true;
+  W.CloudStorage.getItem('hs_next', function (err, v) {
+    if (!err && v && Number(v) > Date.now()) return;
+    setTimeout(function () {
+      W.showConfirm('📲 Додати AKVANTIS PAY на головний екран?\nЗастосунок відкриватиметься одним дотиком, як звичайна програма.', function (ok) {
+        W.CloudStorage.setItem('hs_next', String(Date.now() + (ok ? 30 : 7) * 86400000));
+        if (ok) { try { W.addToHomeScreen(); } catch (e) {} }
+      });
+    }, 1500);
+  });
+}
 if (!W || !W.initData) {
   msg.innerHTML = '<div>Цей застосунок відкривається з Telegram.<br><br><a href="https://t.me/akvantispay_bot" style="color:#1A6FB5;font-weight:600">Відкрити бот AKVANTIS PAY</a></div>';
 } else {
@@ -51,7 +68,7 @@ if (!W || !W.initData) {
   // Повний екран — на телефоні (Telegram 8.0+). Згорнути — свайп униз або кнопка «⌄ Згорнути».
   try { if (W.isVersionAtLeast('8.0') && /ios|android/.test(W.platform)) W.requestFullscreen(); } catch (e) {}
   W.onEvent('themeChanged', function () { paint(); post({ theme: theme() }); });
-  W.onEvent('homeScreenAdded', function () { post({ hsok: true }); });
+  W.onEvent('homeScreenAdded', function () { HS_ADDED = true; try { W.CloudStorage.setItem('hs_next', String(Date.now() + 3650 * 86400000)); } catch (e) {} post({ hsok: true }); });
   W.onEvent('homeScreenFailed', function (e) { post({ hsfail: (e && e.error) || 'failed' }); });
   W.BackButton.onClick(function () { open('home'); });
   f.onload = function () { msg.hidden = true; f.hidden = false; };
@@ -68,7 +85,7 @@ if (!W || !W.initData) {
       post({ theme: theme() });
       // «📲 На головний екран»: показуємо, лише якщо ярлика ще немає і телефон це вміє.
       // Кнопку показуємо завжди, поки ярлика немає (на iPhone Telegram інколи відповідає «unknown»).
-      try { if (W.isVersionAtLeast('8.0')) W.checkHomeScreenStatus(function (s) { if (s !== 'added') post({ hs: s || 'unknown' }); }); else post({ hs: 'old' }); } catch (er) { post({ hs: 'old' }); }
+      try { if (W.isVersionAtLeast('8.0')) W.checkHomeScreenStatus(function (s) { if (s === 'added') { HS_ADDED = true; post({ hsok: 'quiet' }); } else { post({ hs: s || 'unknown' }); if (s !== 'unsupported') askHome(); } }); else post({ hs: 'old' }); } catch (er) { post({ hs: 'old' }); }
     }
     else if (m.cmd === 'qr') { try { W.showScanQrPopup({ text: 'Наведіть на QR-код чека' }, function (t) { post({ qr: t }); return true; }); } catch (er) {} }
   });
