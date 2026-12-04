@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>AKVANTIS PAY</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #F1F2F6; overflow: hidden; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body.dark { background: #17191C; }
+  #f { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; border: 0; background: transparent;
+       top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+       height: calc(100% - var(--tg-safe-area-inset-top, 0px) - var(--tg-content-safe-area-inset-top, 0px)); }
+  #msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: #5E636B; font-size: 15px; }
+  .sp { width: 34px; height: 34px; border: 3px solid #d5d8de; border-top-color: #1A6FB5; border-radius: 50%; animation: r .8s linear infinite; margin: 0 auto 12px; }
+  @keyframes r { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="msg"><div><div class="sp"></div>AKVANTIS PAY…</div></div>
+<iframe id="f" allow="camera; microphone; clipboard-read; clipboard-write" hidden></iframe>
+<script>
+/* Обгортка застосунку AKVANTIS PAY: відкривається з Telegram (іконка на робочому столі, «Відкрити» в боті).
+   Усередині — вікна бота (Google Apps Script). Обгортка передає дані входу Telegram і вміє те,
+   що вікнам Google недоступно: повний екран, «Назад», «На головний екран», тема, закриття. */
+var EXEC = 'https://script.google.com/macros/s/AKfycbywOlHOY-P5SFN2tpF6ajM8vW_DuZC8KMyZ0P6ufWvca5wurVsW2HfjHJ4xrYB0qIf_/exec';
+var PAGES = ['home', 'form', 'my', 'tpl', 'ok', 'cash', 'kasa', 'move', 'kassy', 'pp', 'marts', 'pd'];
+var W = window.Telegram && Telegram.WebApp;
+var f = document.getElementById('f'), msg = document.getElementById('msg');
+var cur = 'home';
+
+function theme() { return W && W.colorScheme === 'dark' ? 'dark' : 'light'; }
+function paint() {
+  var dark = theme() === 'dark', bg = dark ? '#17191C' : '#F1F2F6';
+  document.body.className = dark ? 'dark' : '';
+  try { W.setHeaderColor(bg); W.setBackgroundColor(bg); if (W.setBottomBarColor) W.setBottomBarColor(bg); } catch (e) {}
+}
+function open(app, extra) {
+  cur = PAGES.indexOf(app) >= 0 ? app : 'home';
+  f.src = EXEC + '?app=' + cur + '&tg=1&theme=' + theme() + '&tgd=' + encodeURIComponent(W.initData) + (extra ? '&' + extra : '');
+  try { if (cur === 'home') W.BackButton.hide(); else W.BackButton.show(); } catch (e) {}
+}
+function post(m) { try { f.contentWindow.postMessage(Object.assign({ akp: 1 }, m), '*'); } catch (e) {} }
+
+if (!W || !W.initData) {
+  msg.innerHTML = '<div>Цей застосунок відкривається з Telegram.<br><br><a href="https://t.me/akvantispay_bot" style="color:#1A6FB5;font-weight:600">Відкрити бот AKVANTIS PAY</a></div>';
+} else {
+  W.ready();
+  W.expand();
+  paint();
+  // Повний екран — на телефоні (Telegram 8.0+). Згорнути — свайп униз або кнопка «⌄ Згорнути».
+  try { if (W.isVersionAtLeast('8.0') && /ios|android/.test(W.platform)) W.requestFullscreen(); } catch (e) {}
+  W.onEvent('themeChanged', function () { paint(); post({ theme: theme() }); });
+  W.BackButton.onClick(function () { open('home'); });
+  f.onload = function () { msg.hidden = true; f.hidden = false; };
+  var start = (W.initDataUnsafe && W.initDataUnsafe.start_param) || 'home';
+  open(start);
+  window.addEventListener('message', function (e) {
+    var m = e.data || {};
+    if (!m.akp || !m.cmd) return;
+    if (m.cmd === 'nav') open(m.app, m.extra);
+    else if (m.cmd === 'close') W.close();
+    else if (m.cmd === 'collapse') { try { if (W.isFullscreen) W.exitFullscreen(); else W.close(); } catch (er) { W.close(); } }
+    else if (m.cmd === 'addhome') { try { W.addToHomeScreen(); } catch (er) {} }
+    else if (m.cmd === 'ready') {
+      post({ theme: theme() });
+      // «📲 На головний екран»: показуємо, лише якщо ярлика ще немає і телефон це вміє.
+      try { if (W.isVersionAtLeast('8.0')) W.checkHomeScreenStatus(function (s) { if (s === 'missed') post({ hs: true }); }); } catch (er) {}
+    }
+    else if (m.cmd === 'qr') { try { W.showScanQrPopup({ text: 'Наведіть на QR-код чека' }, function (t) { post({ qr: t }); return true; }); } catch (er) {} }
+  });
+}
+</script>
+</body>
+</html>
